@@ -27,27 +27,27 @@ Lấy repo `https://github.com/nguyentranhuynhchi/MyoSeg.git`, nhánh `main`, co
 Tự kiểm, chỉ báo khi có vấn đề:
 1. **YAML dựng được mô hình.** Chạy trên CPU vài giây, in số tham số (A4 = 22,830,666). Lỗi thì dừng, báo lỗi.
 2. **Đã train chưa.** Xem Drive, seed nào đã có đủ checkpoint và `metrics.json` thì bỏ qua. Nút: `Bỏ qua seed đã có` / `Train lại hết`.
-3. **Còn máy không.** Dùng `session-hub` (`sync_accounts`, `list_sessions`) tìm tài khoản đang trống RTX Pro 6000.
+3. **Quét toàn bộ tài nguyên.** Gọi `session-hub` (`sync_accounts`, `list_sessions`) lấy đủ danh sách tài khoản hiện có, số phiên (slot) đang trống, loại GPU + VRAM (GB), và quota (giờ Kaggle) / CU (Colab) còn lại.
 
-**Không kiểm dữ liệu.** Dataset Kaggle đã được xác minh khớp A4.
+**Không kiểm dữ liệu. Không đo máy thử 3 epoch** (tránh mất 2 lần xếp hàng Kaggle).
 
-## BƯỚC 4. ĐO MÁY → ĐỀ XUẤT KẾ HOẠCH (1 nút)
-1. Giành session đầu tiên. Chạy thử **3 epoch** với K = 1, 2, 3, 4… run song song, cho đến khi VRAM hoặc tốc độ chạm trần.
-2. Báo cáo bảng:
+## BƯỚC 4. BÁO TÀI NGUYÊN → PHÂN BỔ THẲNG KẾ HOẠCH (1 nút)
+1. Báo bảng tài nguyên hiện có:
 
-| K | giây/epoch | VRAM đỉnh | giờ/300 epoch | GPU-giờ/run |
-|---|---|---|---|---|
+| Tài khoản | GPU (VRAM) | Slot trống | Quota / CU còn lại |
+|---|---|---|---|
 
-3. Đề xuất kế hoạch tốn ít GPU-giờ nhất. Điều kiện: mỗi session < 9.5 giờ, VRAM < 85%.
+2. **Quy tắc phân bổ (không cần đo):** Mặc định **2 run song song / 1 session** trên RTX Pro 6000 (96 GB) — vừa nhẹ VRAM, vừa an toàn CPU và xong nhanh. Dùng đồng loạt **tất cả tài khoản và slot đang trống** để đẩy chạy song song tối đa.
+3. Nêu rõ quyết định số run/session (vd: "Với RTX Pro 6000 96 GB, chạy **2 run/session**") và trình bảng phân bổ cụ thể từng tài khoản → từng phiên → đúng run (biến thể × tập × seed):
 
-| Tài khoản | Run | Ước tính |
+| Tài khoản | Phiên (Session) | Các run chạy song song trong phiên |
 |---|---|---|
 
 4. Nêu thư mục Drive dự kiến upload.
-5. Nút: `Train` / `Đổi số run/session` / `Hủy`.
+5. Nút: `Train ngay` / `Đổi số run/session` / `Hủy`.
 
-## BƯỚC 5. TRAIN
-Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu, mỗi run xong, có lỗi. Khi có lỗi, hiện nút `Chạy lại` / `Bỏ qua` / `Dừng`.
+## BƯỚC 5. TRAIN ĐỒNG LOẠT
+Đẩy **cùng lúc tất cả các phiên đã chốt** lên các tài khoản trống (không chạy tuần tự từng tài khoản), mỗi phiên chạy song song các run đã gán. Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu đẩy, mỗi phiên/run xong, có lỗi. Khi có lỗi, hiện nút `Chạy lại` / `Bỏ qua` / `Dừng`.
 
 ## BƯỚC 6. XONG
 1. Tự chạy `test.py`, đóng gói `.tar`, tải về, upload lên Drive.
