@@ -60,7 +60,7 @@ Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu, mỗi 
 
 **Máy và dữ liệu**
 - `session-hub`, máy `RtxPro6000`, `enable_internet=false`.
-- Code nhúng vào script. Không `git clone`, `pip install` hay upload Drive từ trong kernel.
+- Đẩy code trực tiếp bằng tham số `repo_path` + `script_path` của MCP `run_on_session` (hoặc CLI `session-hub run <script.py> --repo <thư_mục_MyoSeg> -d nguyntrnhunhch/myoseg-full-data --no-internet --gpu RtxPro6000`). `session-hub` tự đóng gói repo hiện tại, giải nén vào `SESSION_HUB_REPO_DIR` (`/kaggle/working/_repo`), thêm vào `sys.path` và `chdir` vào đó trước khi chạy. Không tự viết mã base64 đóng gói tay, không `git clone`, `pip install` hay upload Drive từ trong kernel.
 - Dữ liệu: `dataset_sources=["nguyntrnhunhch/myoseg-full-data"]`
   - `MyoPS380/Processed_data`: copy sang `/tmp`
   - `MyoPSpp_UNet2D_ROI128_1mm.pkg`: giải nén bằng `zipfile`, rồi chạy `python3 -m preprocessing.myopspp_roi --src-path <thư mục giải nén> --dst-path /tmp/myopspp_cache`
