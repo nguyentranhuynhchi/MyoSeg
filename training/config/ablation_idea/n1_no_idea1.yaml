@@ -1,0 +1,15 @@
+# Idea Ablation N1 (-Idea 1: replace 4 directional diffs [a-b]+ with 3 aligned/projected modality features)
+# Keeps bottleneck multi-scale pyramid + slice_gate, AnatSkip reference excess + g_wall, and SSPA+AG.
+# Loss: L10 (Base CE + Dice + Hierarchical Region Tversky/Dice + Modality Prior Aux).
+model:
+  use_directional_diff: false
+  use_reference_excess: true
+  use_attention: true
+  use_prior_guidance: true
+loss:
+  ce_weight: 0.4
+  dice_weight: 0.6
+  hier_dice_weight: 0.25
+  boundary_dt_weight: 0.0
+  mod_aux_weight: 0.25
+  mod_contrast_weight: 0.0

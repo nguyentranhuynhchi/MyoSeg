@@ -7,6 +7,7 @@ from torch.nn import functional as F
 
 from training.models.backbones.resnet_v2 import (
     CANONICAL_MODALITIES,
+    CONTRAST_PAIRS,
     SplitEarlySharedDeepResNetV2,
     normalize_modalities,
 )
@@ -33,6 +34,9 @@ class SplitFuse(nn.Module):
         use_contrast_skip=True,
         use_modality_prior=True,
         use_dynamic_head=True,
+        use_directional_diff=True,
+        use_reference_excess=True,
+        use_attention=True,
     ):
         super().__init__()
         self.use_split_early = bool(use_split_early)
@@ -41,6 +45,9 @@ class SplitFuse(nn.Module):
         self.use_contrast_skip = bool(use_contrast_skip)
         self.use_modality_prior = bool(use_modality_prior)
         self.use_dynamic_head = bool(use_dynamic_head)
+        self.use_directional_diff = bool(use_directional_diff)
+        self.use_reference_excess = bool(use_reference_excess)
+        self.use_attention = bool(use_attention)
         self.use_prior_guidance = bool(use_prior_guidance) and self.use_modality_prior
         self.active_modalities = normalize_modalities(active_modalities)
         self.encoder = SplitEarlySharedDeepResNetV2(
@@ -56,7 +63,7 @@ class SplitFuse(nn.Module):
                 self,
                 f"sspanet_{mod}",
                 (OptimizedSSPANet(1024, reduction_ratio=16)
-                 if (self.use_contrast_bottleneck and mod in self.active_modalities) else None),
+                 if (self.use_contrast_bottleneck and self.use_attention and mod in self.active_modalities) else None),
             )
 
         # The shared aliases are part of the original SplitA state dictionary.
@@ -64,20 +71,36 @@ class SplitFuse(nn.Module):
             1024, 256, 512,
             modalities=self.active_modalities,
             use_contrast=self.use_contrast_bottleneck,
+            use_directional_diff=self.use_directional_diff,
         )
         self.cross_fusion = self.cross_attention
         skip_channels = (512, 256, 64, 32) if self.use_fullres_stem else (512, 256, 64)
-        if self.use_contrast_skip:
+        has_skip_contrast_terms = (
+            self.use_reference_excess
+            or (
+                any(a in self.active_modalities and b in self.active_modalities for a, b in CONTRAST_PAIRS)
+                if self.use_directional_diff
+                else len(self.active_modalities) >= 2
+            )
+        )
+        if self.use_contrast_skip and has_skip_contrast_terms:
             self.skip_fusions = nn.ModuleList(
-                AnatMeanNormalizedContrastSkipFusion(c, modalities=self.active_modalities)
+                AnatMeanNormalizedContrastSkipFusion(
+                    c,
+                    modalities=self.active_modalities,
+                    use_directional_diff=self.use_directional_diff,
+                    use_reference_excess=self.use_reference_excess,
+                )
                 for c in skip_channels
             )
+        else:
+            self.skip_fusions = None
+        if self.use_contrast_skip and self.use_attention:
             self.gate_skip0 = SSPA_AttentionGate(512, 512, 32)
             self.gate_skip1 = SSPA_AttentionGate(256, 256, 16)
             self.gate_skip2 = SSPA_AttentionGate(64, 128, 16)
             self.gate_skip3 = SSPA_AttentionGate(32, 64, 16) if self.use_fullres_stem else None
         else:
-            self.skip_fusions = None
             self.gate_skip0 = None
             self.gate_skip1 = None
             self.gate_skip2 = None

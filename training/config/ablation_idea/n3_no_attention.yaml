@@ -1,0 +1,15 @@
+# Idea Ablation N3 (-Attention: drop OptimizedSSPANet x3 and SSPA_AttentionGate x4)
+# Keeps Idea 1 (4 directional diffs) and Idea 2 (reference excess + g_wall).
+# Loss: L10 (Base CE + Dice + Hierarchical Region Tversky/Dice + Modality Prior Aux).
+model:
+  use_directional_diff: true
+  use_reference_excess: true
+  use_attention: false
+  use_prior_guidance: true
+loss:
+  ce_weight: 0.4
+  dice_weight: 0.6
+  hier_dice_weight: 0.25
+  boundary_dt_weight: 0.0
+  mod_aux_weight: 0.25
+  mod_contrast_weight: 0.0

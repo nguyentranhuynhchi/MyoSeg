@@ -172,27 +172,49 @@ class _BaseAnatMeanContrastSkipFusion(nn.Module):
     """Shared wall-gated myocardial-mean contrast extraction for S3AnatMean skip variants."""
 
     def _init_anat_mean_dims(
-        self, channels: int, modalities: tuple[str, ...] = CANONICAL_MODALITIES
+        self,
+        channels: int,
+        modalities: tuple[str, ...] = CANONICAL_MODALITIES,
+        *,
+        use_directional_diff: bool = True,
+        use_reference_excess: bool = True,
     ) -> tuple[int, int, int, int]:
         if channels < 1:
             raise ValueError("channels must be positive")
         self.channels = channels
         self.modalities = normalize_modalities(modalities)
-        self.contrast_pairs = tuple(
-            (a, b) for a, b in CONTRAST_PAIRS if a in self.modalities and b in self.modalities
+        self.use_directional_diff = bool(use_directional_diff)
+        self.use_reference_excess = bool(use_reference_excess)
+        self.contrast_pairs = (
+            tuple((a, b) for a, b in CONTRAST_PAIRS if a in self.modalities and b in self.modalities)
+            if self.use_directional_diff
+            else ()
         )
-        self.wall_dev_modalities = (
-            self.modalities
-            if len(self.modalities) == 1
-            else tuple(m for m in ("psir", "t2w") if m in self.modalities)
-        )
+        self.replace_diff_with_aligned = (not self.use_directional_diff) and len(self.modalities) >= 2
+        if self.use_reference_excess:
+            self.wall_dev_modalities = (
+                self.modalities
+                if len(self.modalities) == 1
+                else tuple(m for m in ("psir", "t2w") if m in self.modalities)
+            )
+        else:
+            self.wall_dev_modalities = ()
         mid = max(channels // 2, 32)
-        in_terms = len(self.contrast_pairs) + len(self.wall_dev_modalities)
-        return mid, _gn_groups(mid, 16), _gn_groups(channels, 16), mid * in_terms + 1
+        diff_terms = (
+            len(self.contrast_pairs)
+            if self.use_directional_diff
+            else (len(self.modalities) if self.replace_diff_with_aligned else 0)
+        )
+        in_terms = diff_terms + len(self.wall_dev_modalities)
+        wall_gate_ch = 1 if self.use_reference_excess else 0
+        in_ch = mid * in_terms + wall_gate_ch
+        if in_ch < 1:
+            raise ValueError("AnatMeanNormalizedContrastSkipFusion requires at least one active feature term")
+        return mid, _gn_groups(mid, 16), _gn_groups(channels, 16), in_ch
 
     def _init_anat_mean_projections(self, channels: int, mid: int) -> None:
         self.align_proj = _build_align_proj(channels, mid)
-        self.wall_gate = _build_cine_wall_gate()
+        self.wall_gate = _build_cine_wall_gate() if self.use_reference_excess else None
 
     @staticmethod
     def _wall_mean(feat: torch.Tensor, weight_fp32: torch.Tensor, denom: torch.Tensor) -> torch.Tensor:
@@ -205,21 +227,28 @@ class _BaseAnatMeanContrastSkipFusion(nn.Module):
             raise ValueError(f"Expected {len(self.modalities)} modality skips {self.modalities}, got {len(feats)}")
         base = sum(feats) / len(feats)
         aligned = {m: self.align_proj(x) for m, x in zip(self.modalities, feats)}
-        anchor = aligned["cine"] if "cine" in aligned else aligned[self.modalities[0]]
 
-        sp = torch.cat(
-            (_spatial_desc(anchor), _spatial_desc(base)),
-            dim=1,
-        )
-        g_wall = self.wall_gate(sp)
-        w_fp32 = g_wall.float()
-        denom = w_fp32.sum(dim=(2, 3), keepdim=True).clamp_min(1e-4)
+        if self.use_directional_diff:
+            parts = [torch.relu(aligned[a] - aligned[b]) for a, b in self.contrast_pairs]
+        elif self.replace_diff_with_aligned:
+            parts = [aligned[m] for m in self.modalities]
+        else:
+            parts = []
 
-        parts = [torch.relu(aligned[a] - aligned[b]) for a, b in self.contrast_pairs]
-        for m in self.wall_dev_modalities:
-            mu_m = self._wall_mean(aligned[m], w_fp32, denom)
-            parts.append(torch.relu(aligned[m] - mu_m) * g_wall)
-        parts.append(g_wall)
+        if self.use_reference_excess:
+            anchor = aligned["cine"] if "cine" in aligned else aligned[self.modalities[0]]
+            sp = torch.cat(
+                (_spatial_desc(anchor), _spatial_desc(base)),
+                dim=1,
+            )
+            g_wall = self.wall_gate(sp)
+            w_fp32 = g_wall.float()
+            denom = w_fp32.sum(dim=(2, 3), keepdim=True).clamp_min(1e-4)
+            for m in self.wall_dev_modalities:
+                mu_m = self._wall_mean(aligned[m], w_fp32, denom)
+                parts.append(torch.relu(aligned[m] - mu_m) * g_wall)
+            parts.append(g_wall)
+
         feat = torch.cat(parts, dim=1)
         return base, feat
 
@@ -235,9 +264,21 @@ class AnatMeanNormalizedContrastSkipFusion(_BaseAnatMeanContrastSkipFusion):
         and stays positive inside Scar even when raw PSIR < CINE as in dark-core cases).
     """
 
-    def __init__(self, channels: int, modalities: tuple[str, ...] = CANONICAL_MODALITIES):
+    def __init__(
+        self,
+        channels: int,
+        modalities: tuple[str, ...] = CANONICAL_MODALITIES,
+        *,
+        use_directional_diff: bool = True,
+        use_reference_excess: bool = True,
+    ):
         super().__init__()
-        mid, gn_mid, gn_out, in_ch = self._init_anat_mean_dims(channels, modalities)
+        mid, gn_mid, gn_out, in_ch = self._init_anat_mean_dims(
+            channels,
+            modalities,
+            use_directional_diff=use_directional_diff,
+            use_reference_excess=use_reference_excess,
+        )
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(202672 + channels)
             self._init_anat_mean_projections(channels, mid)

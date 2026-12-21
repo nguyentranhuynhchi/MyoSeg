@@ -12,6 +12,9 @@ ARCH_ABLATION_FLAGS = (
     "use_contrast_skip",
     "use_modality_prior",
     "use_dynamic_head",
+    "use_directional_diff",
+    "use_reference_excess",
+    "use_attention",
 )
 
 
@@ -66,6 +69,9 @@ def model_from_config(config, *, img_size=128, num_classes=4):
         use_contrast_skip=cfg.use_contrast_skip,
         use_modality_prior=cfg.use_modality_prior,
         use_dynamic_head=cfg.use_dynamic_head,
+        use_directional_diff=cfg.use_directional_diff,
+        use_reference_excess=cfg.use_reference_excess,
+        use_attention=cfg.use_attention,
     )
     model.config = cfg
     return model

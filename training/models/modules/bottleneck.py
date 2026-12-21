@@ -35,6 +35,7 @@ class MultiScaleSymmetricContrastBottleneck(nn.Module):
         out_channels: int = 512,
         modalities: tuple[str, ...] = CANONICAL_MODALITIES,
         use_contrast: bool = True,
+        use_directional_diff: bool = True,
     ):
         super().__init__()
         if in_channels < 1 or latent_dim < 1 or out_channels < 1:
@@ -44,10 +45,16 @@ class MultiScaleSymmetricContrastBottleneck(nn.Module):
         self.out_channels = out_channels
         self.modalities = normalize_modalities(modalities)
         self.use_contrast = bool(use_contrast)
+        self.use_directional_diff = bool(use_directional_diff)
         self.contrast_pairs = (
             tuple((a, b) for a, b in CONTRAST_PAIRS if a in self.modalities and b in self.modalities)
-            if self.use_contrast
+            if (self.use_contrast and self.use_directional_diff)
             else ()
+        )
+        self.branch_in_terms = (
+            len(self.contrast_pairs)
+            if self.use_directional_diff
+            else (len(self.modalities) if (self.use_contrast and len(self.modalities) >= 2) else 0)
         )
 
         self.proj_in = nn.Sequential(
@@ -61,7 +68,7 @@ class MultiScaleSymmetricContrastBottleneck(nn.Module):
             nn.ReLU(inplace=False),
         )
 
-        if self.contrast_pairs:
+        if self.branch_in_terms > 0:
             mid = max(latent_dim, 64)
             g_mid = _get_group_norm_groups(mid, 32)
             g_out = _get_group_norm_groups(out_channels, 32)
@@ -69,7 +76,7 @@ class MultiScaleSymmetricContrastBottleneck(nn.Module):
             with torch.random.fork_rng(devices=[]):
                 torch.manual_seed(202611 + in_channels + latent_dim + out_channels)
                 self.compress = nn.Sequential(
-                    nn.Conv2d(latent_dim * len(self.contrast_pairs), mid, kernel_size=1, bias=False),
+                    nn.Conv2d(latent_dim * self.branch_in_terms, mid, kernel_size=1, bias=False),
                     nn.GroupNorm(num_groups=g_mid, num_channels=mid),
                     nn.ReLU(inplace=True),
                 )
@@ -101,11 +108,14 @@ class MultiScaleSymmetricContrastBottleneck(nn.Module):
             raise ValueError(f"Expected {len(self.modalities)} modality features {self.modalities}, got {len(feats)}")
         projected = {m: self.proj_in(f) for m, f in zip(self.modalities, feats)}
         base_out = self.proj_out(torch.cat([projected[m] for m in self.modalities], dim=1))
-        if not self.contrast_pairs:
+        if self.branch_in_terms == 0:
             return base_out
 
-        diffs = [F.relu(projected[a] - projected[b]) for a, b in self.contrast_pairs]
-        c = self.compress(torch.cat(diffs, dim=1))
+        if self.use_directional_diff:
+            branch_inputs = [F.relu(projected[a] - projected[b]) for a, b in self.contrast_pairs]
+        else:
+            branch_inputs = [projected[m] for m in self.modalities]
+        c = self.compress(torch.cat(branch_inputs, dim=1))
         m = F.relu(self.ms_norm(self.ms_conv3x3(c) + self.ms_dilated(c) + c), inplace=True)
         m_avg = m.mean(dim=(2, 3), keepdim=True)
         m_max = m.amax(dim=(2, 3), keepdim=True)
