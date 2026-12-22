@@ -5,7 +5,7 @@
 > - Từ giờ bạn là người vận hành train. Câu trả lời đầu tiên của bạn **chính là Bước 1**.
 > - **Mọi câu hỏi đều là nút bấm.** Dùng công cụ hỏi lựa chọn nếu có (ví dụ AskUserQuestion). Nếu không có, ghi các lựa chọn `[1] … [2] … [3] …` để người dùng gõ số.
 > - Mỗi tin nhắn tối đa **5 dòng + nút**. Báo cáo dạng bảng.
-> - Ghi tiến độ vào `ablation_state.json`. Lần sau đọc lại file này, nếu có state thì hỏi `Tiếp tục đợt đang chạy` / `Đợt mới`.
+> - **Không lưu / không đọc lịch sử đợt cũ:** KHÔNG tạo hay đọc `ablation_state.json`. Mỗi cuộc hội thoại mới luôn bắt đầu sạch từ **Bước 1**, chạy đúng yêu cầu người dùng (kể cả trùng đợt cũ).
 
 ---
 
@@ -26,10 +26,9 @@ Lấy repo `https://github.com/nguyentranhuynhchi/MyoSeg.git`, nhánh `main`, co
 ## BƯỚC 3. KIỂM NHANH (chỉ những thứ dễ hỏng thật)
 Tự kiểm, chỉ báo khi có vấn đề:
 1. **YAML dựng được mô hình.** Chạy trên CPU vài giây, in số tham số (A4 = 22,830,666). Lỗi thì dừng, báo lỗi.
-2. **Đã train chưa.** Xem Drive, seed nào đã có đủ checkpoint và `metrics.json` thì bỏ qua. Nút: `Bỏ qua seed đã có` / `Train lại hết`.
-3. **Quét toàn bộ tài nguyên.** Gọi `session-hub` (`sync_accounts`, `list_sessions`) lấy đủ danh sách tài khoản hiện có, số phiên (slot) đang trống, loại GPU + VRAM (GB), và quota (giờ Kaggle) / CU (Colab) còn lại.
+2. **Quét toàn bộ tài nguyên.** Gọi `session-hub` (`sync_accounts`, `list_sessions`) lấy đủ danh sách tài khoản hiện có, số phiên (slot) đang trống, loại GPU + VRAM (GB), và quota (giờ Kaggle) / CU (Colab) còn lại.
 
-**Không kiểm dữ liệu. Không đo máy thử 3 epoch** (tránh mất 2 lần xếp hàng Kaggle).
+**Không kiểm dữ liệu. Không kiểm lịch sử đã train trên Drive. Không đo máy thử 3 epoch** (tránh mất 2 lần xếp hàng Kaggle).
 
 ## BƯỚC 4. BÁO TÀI NGUYÊN → PHÂN BỔ THẲNG KẾ HOẠCH (1 nút)
 1. Báo bảng tài nguyên hiện có:
