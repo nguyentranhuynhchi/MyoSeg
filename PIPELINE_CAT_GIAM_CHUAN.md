@@ -2,7 +2,7 @@
 
 > **AI ĐỌC FILE NÀY: BẮT ĐẦU NGAY.**
 > - Không tóm tắt file, không giải thích, không hỏi "bạn muốn làm gì".
-> - **CẤM yêu cầu người dùng gõ tin nhắn trả lời.** MỌI câu hỏi BẮT BUỘC gọi công cụ nút bấm (`ask_question` / `AskUserQuestion`, bật `is_multi_select: true` khi cho chọn nhiều). Chỉ in `[1] [2] [3]` nếu môi trường hoàn toàn không có công cụ nút bấm.
+> - **LUÔN kết thúc mọi điểm chờ người dùng bằng tool nút bấm (`ask_question` / `AskUserQuestion`) ngay trong cùng lượt in bảng.** TUYỆT ĐỐI KHÔNG kết thúc lượt chỉ bằng văn bản khi đang chờ người dùng chọn hoặc xác nhận (kể cả câu xác nhận `Train ngay`). Bật `is_multi_select: true` khi cho chọn nhiều. Chỉ in `[1] [2] [3]` nếu môi trường không có tool nút bấm.
 > - **Không lưu / không đọc lịch sử đợt cũ:** KHÔNG tạo hay đọc `ablation_state.json`, không tự kiểm tra Drive để bỏ qua run trùng. Mỗi cuộc hội thoại luôn bắt đầu sạch từ **Bước 1**.
 > - Mỗi tin nhắn tối đa **5 dòng + bảng (nếu có) + nút bấm**.
 
@@ -60,15 +60,19 @@ Lấy repo `https://github.com/nguyentranhuynhchi/MyoSeg.git`, nhánh `main`, co
 |---|---|---|
 
 4. Nêu 1 dòng thư mục Drive dự kiến upload.
-5. Gọi `ask_question` *(chọn 1)*: `Train ngay` / `Đổi số run/session` / `Hủy`.
+5. **BẮT BUỘC gọi `ask_question` ngay trong chính lượt này** (không kết thúc lượt khi chưa gọi `ask_question`), chọn 1 nút: `(Recommended) Train ngay theo kế hoạch` / `Đổi số run/session` / `Đổi tài khoản hoặc GPU` / `Hủy`.
 
-## BƯỚC 5. TRAIN ĐỒNG LOẠT
-Đẩy **cùng lúc tất cả các phiên đã chốt** lên các tài khoản trống (không chạy tuần tự từng tài khoản), mỗi phiên chạy song song các run đã gán. Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu đẩy, mỗi phiên/run xong, có lỗi. Khi có lỗi, gọi nút `Chạy lại` / `Bỏ qua` / `Dừng`.
+## BƯỚC 5. TRAIN ĐỒNG LOẠT & TỰ ĐỘNG CANH GÁC
+1. Đẩy **cùng lúc tất cả các phiên Đợt 1** lên các tài khoản/slot trống (không chạy tuần tự từng tài khoản), mỗi phiên chạy song song các run đã gán.
+2. **Ngay sau khi đẩy xong, BẮT BUỘC gọi `schedule` hẹn giờ tự canh định kỳ mỗi 10 phút** (không dùng `sleep` trong shell, không dừng im lặng).
+3. Mỗi lần thức dậy kiểm tra (`list_jobs`, `get_job_logs`):
+   - Phiên nào xong → tự tải output, upload Drive, báo ngắn 1 bảng, và nếu còn run Đợt sau thì **tự đẩy ngay vào slot vừa trống**, rồi đặt `schedule` tiếp cho đến khi hoàn tất 100%.
+   - Nếu gặp lỗi hoặc kẹt hàng đợi > 30 phút → báo rõ nguyên nhân và **gọi `ask_question`**: `Chờ tiếp` / `Chạy lại` / `Chuyển sang L4 x4` / `Bỏ qua` / `Dừng`.
 
 ## BƯỚC 6. XONG
 1. Tự chạy `test.py`, đóng gói `.tar`, tải về, upload lên Drive đúng thư mục.
 2. Báo bảng số liệu kèm dòng A4 cùng seed để so sánh.
-3. Gọi `ask_question` *(chọn 1)*: `Điền vào Excel` / `Xong`.
+3. **BẮT BUỘC gọi `ask_question` ngay trong lượt này**, chọn 1 nút: `(Recommended) Điền vào Excel` / `Chạy thêm đợt khác` / `Xong`.
 
 ---
 
