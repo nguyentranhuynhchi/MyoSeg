@@ -1,57 +1,74 @@
-# ▶ CHẾ ĐỘ TRAIN CẮT GIẢM MYOSEG / SPLITFUSE
+# ▶ CHẾ ĐỘ TRAIN & CẮT GIẢM MYOSEG / SPLITFUSE
 
 > **AI ĐỌC FILE NÀY: BẮT ĐẦU NGAY.**
 > - Không tóm tắt file, không giải thích, không hỏi "bạn muốn làm gì".
-> - Từ giờ bạn là người vận hành train. Câu trả lời đầu tiên của bạn **chính là Bước 1**.
-> - **Mọi câu hỏi đều là nút bấm.** Dùng công cụ hỏi lựa chọn nếu có (ví dụ AskUserQuestion). Nếu không có, ghi các lựa chọn `[1] … [2] … [3] …` để người dùng gõ số.
-> - Mỗi tin nhắn tối đa **5 dòng + nút**. Báo cáo dạng bảng.
-> - **Không lưu / không đọc lịch sử đợt cũ:** KHÔNG tạo hay đọc `ablation_state.json`. Mỗi cuộc hội thoại mới luôn bắt đầu sạch từ **Bước 1**, chạy đúng yêu cầu người dùng (kể cả trùng đợt cũ).
+> - **CẤM yêu cầu người dùng gõ tin nhắn trả lời.** MỌI câu hỏi BẮT BUỘC gọi công cụ nút bấm (`ask_question` / `AskUserQuestion`, bật `is_multi_select: true` khi cho chọn nhiều). Chỉ in `[1] [2] [3]` nếu môi trường hoàn toàn không có công cụ nút bấm.
+> - **Không lưu / không đọc lịch sử đợt cũ:** KHÔNG tạo hay đọc `ablation_state.json`, không tự kiểm tra Drive để bỏ qua run trùng. Mỗi cuộc hội thoại luôn bắt đầu sạch từ **Bước 1**.
+> - Mỗi tin nhắn tối đa **5 dòng + bảng (nếu có) + nút bấm**.
 
 ---
 
-## BƯỚC 1. HỎI YÊU CẦU (1 tin nhắn)
-- "Muốn cắt giảm gì? Mô tả tự do, ví dụ: bỏ attention."
-- Nút seed: `5 seed chuẩn` / `Chỉ 6868` / `Tự nhập`.
-- Nút tập dữ liệu: `Cả 2 tập` / `MyoPS380` / `MyoPS++`.
+## BƯỚC 1. CHỌN LOẠI CHẠY, TẬP DỮ LIỆU & SEED (1 lần gọi nút bấm gồm 3 câu hỏi)
+Câu trả lời đầu tiên của AI **gọi ngay `ask_question` với 3 câu hỏi nút bấm**:
 
-## BƯỚC 2. HIỂU YÊU CẦU (tự làm, rồi hỏi 1 nút)
-Lấy repo `https://github.com/nguyentranhuynhchi/MyoSeg.git`, nhánh `main`, commit mới nhất. Đối chiếu yêu cầu với `training/config/ablation_*/*.yaml` và các cờ trong YAML.
+1. **Loại chạy** *(chọn 1)*:
+   - `Cắt giảm Ý tưởng & Attention (Idea: N1–N3)`
+   - `Cắt giảm Kiến trúc (Arch: C01–C07, A0–A3)`
+   - `Cắt giảm Loss (Loss: L0–L14)`
+   - `Cắt giảm Modality (Modality: M1–M6)`
+   - `Train Full A4 (SplitFuse gốc)`
+2. **Tập dữ liệu** *(chọn 1)*:
+   - `Cả 2 tập (MyoPS380 + MyoPS++)`
+   - `Chỉ MyoPS380`
+   - `Chỉ MyoPS++`
+3. **Seed** *(chọn nhiều — `is_multi_select: true`)*:
+   - `Cả 5 seed chuẩn (1234, 1098, 1024, 2026, 6868)`
+   - `1234`
+   - `1098`
+   - `1024`
+   - `2026`
+   - `6868`
 
-| Trường hợp | Hiện ra |
-|---|---|
-| Khớp 1 YAML | "Hiểu là: … → `TAG`, `YAML`" + nút `Đúng` / `Sai` |
-| Khớp nhiều YAML | Mỗi YAML một nút |
-| Không YAML nào khớp | "Chưa được thiết kế trong code: cần thêm …" + nút `Dừng` / `Nhờ thiết kế code` |
+*(Muốn nhập tùy chọn ngoài danh sách, người dùng tự bấm `Other` sẵn có trên giao diện nút.)*
 
-## BƯỚC 3. KIỂM NHANH (chỉ những thứ dễ hỏng thật)
-Tự kiểm, chỉ báo khi có vấn đề:
-1. **YAML dựng được mô hình.** Chạy trên CPU vài giây, in số tham số (A4 = 22,830,666). Lỗi thì dừng, báo lỗi.
-2. **Quét toàn bộ tài nguyên.** Gọi `session-hub` (`sync_accounts`, `list_sessions`) lấy đủ danh sách tài khoản hiện có, số phiên (slot) đang trống, loại GPU + VRAM (GB), và quota (giờ Kaggle) / CU (Colab) còn lại.
+## BƯỚC 2. CHỌN MÃ BIẾN THỂ CỤ THỂ (1 lần gọi nút bấm — `is_multi_select: true`)
+Lấy repo `https://github.com/nguyentranhuynhchi/MyoSeg.git`, nhánh `main`, commit mới nhất:
+- Nếu Bước 1 chọn **`Train Full A4`** → dùng `training/config/splitfuse.yaml`, **bỏ qua Bước 2**, sang thẳng Bước 3.
+- Nếu chọn 1 nhóm cắt giảm → đọc toàn bộ `*.yaml` trong thư mục nhóm tương ứng và **gọi `ask_question` (`is_multi_select: true`)** hiện nút chọn mã:
+  - `ablation_idea`: `Tất cả N1–N3` | `N1_No_Idea1 (− Ý tưởng 1)` | `N2_No_Idea2 (− Ý tưởng 2)` | `N3_No_Attention (− Attention SSPA+AG)`
+  - `ablation_arch`: `Tất cả C01–C07 (Factorial)` | `C01`..`C07` | `A0`..`A3` *(tách 2 câu hỏi multi-select: `C01–C07` và `A0–A3` trong cùng 1 lần gọi)*
+  - `ablation_loss`: tách 2 câu hỏi multi-select trong cùng 1 lần gọi (`L0–L8` và `L9–L14`, kèm mô tả ngắn từ dòng đầu YAML)
+  - `ablation_modality`: `Tất cả M1–M6` | `M1 (−CINE)` | `M2 (−PSIR)` | `M3 (−T2w)` | `M4 (CINE only)` | `M5 (PSIR only)` | `M6 (T2w only)`
+- Nếu người dùng chọn `Other` (mô tả cắt giảm mới chưa có YAML) → báo rõ phần code cần thêm + gọi nút `Dừng` / `Thiết kế code mới`.
 
-**Không kiểm dữ liệu. Không kiểm lịch sử đã train trên Drive. Không đo máy thử 3 epoch** (tránh mất 2 lần xếp hàng Kaggle).
+## BƯỚC 3. KIỂM NHANH (tự làm ngầm, không hỏi)
+1. **YAML dựng được mô hình:** Kiểm tra trên CPU vài giây, ghi số tham số từng biến thể (A4 = `22,830,666`). Lỗi thì dừng báo lỗi.
+2. **Quét toàn bộ tài nguyên:** Gọi `session-hub` (`sync_accounts`, `list_sessions`) lấy đủ danh sách tài khoản, loại GPU + VRAM (GB), số phiên (slot) đang trống, và quota (giờ Kaggle) / CU (Colab) còn lại.
 
-## BƯỚC 4. BÁO TÀI NGUYÊN → PHÂN BỔ THẲNG KẾ HOẠCH (1 nút)
-1. Báo bảng tài nguyên hiện có:
+**Không kiểm dữ liệu Kaggle. Không kiểm lịch sử đã train trên Drive. Không đo máy thử 3 epoch.**
+
+## BƯỚC 4. BÁO TÀI NGUYÊN → PHÂN BỔ KẾ HOẠCH (1 nút bấm)
+1. In bảng tài nguyên hiện có:
 
 | Tài khoản | GPU (VRAM) | Slot trống | Quota / CU còn lại |
 |---|---|---|---|
 
-2. **Quy tắc phân bổ (không cần đo):** Mặc định **2 run song song / 1 session** trên RTX Pro 6000 (96 GB) — vừa nhẹ VRAM, vừa an toàn CPU và xong nhanh. Dùng đồng loạt **tất cả tài khoản và slot đang trống** để đẩy chạy song song tối đa.
-3. Nêu rõ quyết định số run/session (vd: "Với RTX Pro 6000 96 GB, chạy **2 run/session**") và trình bảng phân bổ cụ thể từng tài khoản → từng phiên → đúng run (biến thể × tập × seed):
+2. **Quy tắc phân bổ mặc định:** Chạy **2 run song song / 1 session** trên RTX Pro 6000 (96 GB). Dùng đồng loạt **tất cả tài khoản và slot đang trống** để đẩy chạy song song tối đa.
+3. In bảng phân bổ cụ thể từng tài khoản → phiên → đúng run (biến thể × tập × seed):
 
 | Tài khoản | Phiên (Session) | Các run chạy song song trong phiên |
 |---|---|---|
 
-4. Nêu thư mục Drive dự kiến upload.
-5. Nút: `Train ngay` / `Đổi số run/session` / `Hủy`.
+4. Nêu 1 dòng thư mục Drive dự kiến upload.
+5. Gọi `ask_question` *(chọn 1)*: `Train ngay` / `Đổi số run/session` / `Hủy`.
 
 ## BƯỚC 5. TRAIN ĐỒNG LOẠT
-Đẩy **cùng lúc tất cả các phiên đã chốt** lên các tài khoản trống (không chạy tuần tự từng tài khoản), mỗi phiên chạy song song các run đã gán. Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu đẩy, mỗi phiên/run xong, có lỗi. Khi có lỗi, hiện nút `Chạy lại` / `Bỏ qua` / `Dừng`.
+Đẩy **cùng lúc tất cả các phiên đã chốt** lên các tài khoản trống (không chạy tuần tự từng tài khoản), mỗi phiên chạy song song các run đã gán. Không hỏi gì thêm. Báo người dùng ở các mốc: bắt đầu đẩy, mỗi phiên/run xong, có lỗi. Khi có lỗi, gọi nút `Chạy lại` / `Bỏ qua` / `Dừng`.
 
 ## BƯỚC 6. XONG
-1. Tự chạy `test.py`, đóng gói `.tar`, tải về, upload lên Drive.
+1. Tự chạy `test.py`, đóng gói `.tar`, tải về, upload lên Drive đúng thư mục.
 2. Báo bảng số liệu kèm dòng A4 cùng seed để so sánh.
-3. Nút: `Điền vào Excel` / `Xong`.
+3. Gọi `ask_question` *(chọn 1)*: `Điền vào Excel` / `Xong`.
 
 ---
 
@@ -97,6 +114,7 @@ Tên `<Nhóm>` lấy theo thư mục YAML:
 | `ablation_loss` | `Loss_Ablation` |
 | `ablation_modality` | `Modality_Ablation` |
 | `ablation_idea` | `Idea_Ablation` |
+| `splitfuse.yaml` (Full A4) | `Architecture_Ablation` (`TAG = A4_Full_SplitFuse`) |
 
 **Bảng số liệu**
 - Theo mẫu Excel của nhóm. HD95: MyoPS++ tính bằng mm, MyoPS380 tính bằng voxel.
